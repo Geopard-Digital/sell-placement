@@ -349,6 +349,41 @@ function spl_send_admin_upload_email( $p ) {
 	return spl_send_email( 'admin', implode( ',', $recipients ), $tokens );
 }
 
+/**
+ * Product templates for the buyer email ("buyer, after payment"). Stored on the product as post meta,
+ * apart from the default template in the settings option, so they can never change or remove the default.
+ */
+define( 'SPL_META_BUYER_TEMPLATE', '_spl_email_buyer' );
+
+/** A product's own buyer template (subject, heading, body), or null when it uses the default. */
+function spl_product_buyer_template( $product_id ) {
+	$tpl = get_post_meta( (int) $product_id, SPL_META_BUYER_TEMPLATE, true );
+	if ( ! is_array( $tpl ) ) {
+		return null;
+	}
+	return array(
+		'subject' => isset( $tpl['subject'] ) ? (string) $tpl['subject'] : '',
+		'heading' => isset( $tpl['heading'] ) ? (string) $tpl['heading'] : '',
+		'body'    => isset( $tpl['body'] ) ? (string) $tpl['body'] : '',
+	);
+}
+
+/**
+ * The override for spl_send_email() when a product of these placements has its own template: the first
+ * one in order wins. Empty fields are left out, so they fall back to the default. No template: array().
+ */
+function spl_buyer_template_for( $placements ) {
+	foreach ( $placements as $p ) {
+		$tpl = $p ? spl_product_buyer_template( $p->product_id ) : null;
+		if ( $tpl ) {
+			return array_filter( $tpl, function ( $v ) {
+				return trim( $v ) !== '';
+			} );
+		}
+	}
+	return array();
+}
+
 /** One overview email to the buyer listing every placement of the order. */
 function spl_send_buyer_overview( $order, $placements ) {
 	if ( ! $placements ) {
@@ -411,7 +446,8 @@ function spl_send_buyer_overview( $order, $placements ) {
 		'{placements}'   => $table,
 		'{account_link}' => $account,
 	);
-	$sent = spl_send_email( 'buyer', $order->get_billing_email(), $tokens, $attachments );
+	// A product with its own template replaces the default; otherwise the default is sent as before.
+	$sent = spl_send_email( 'buyer', $order->get_billing_email(), $tokens, $attachments, spl_buyer_template_for( $placements ) );
 	if ( $sent ) {
 		global $wpdb;
 		foreach ( $placements as $p ) {

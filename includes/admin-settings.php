@@ -107,10 +107,13 @@ function spl_render_settings_page() {
 			<?php endforeach; ?>
 
 			<?php if ( $tab === 'page' ) : spl_render_product_texts(); endif; ?>
+			<?php if ( $tab === 'emails' && $sub === 'email_buyer' ) : spl_render_buyer_templates(); endif; ?>
 
 			<p class="submit">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', SPL_TD ); ?></button>
+				<?php if ( $sub !== 'email_buyer' ) : // the default buyer template cannot be reset by accident ?>
 				<button type="submit" name="reset" value="1" class="button" onclick="return confirm('<?php echo esc_js( __( 'Restore the defaults of this page?', SPL_TD ) ); ?>')"><?php esc_html_e( 'Restore defaults', SPL_TD ); ?></button>
+				<?php endif; ?>
 				<?php if ( $tab === 'emails' ) : ?>
 					<a class="button" href="<?php echo esc_url( wp_nonce_url( add_query_arg( array( 'action' => 'spl_test_email', 'type' => substr( $sub, 6 ), 'back' => rawurlencode( spl_current_admin_url() ) ), admin_url( 'admin-post.php' ) ), 'spl_test_email' ) ); ?>"><?php /* translators: %s: email */ echo esc_html( sprintf( __( 'Send a test to %s', SPL_TD ), wp_get_current_user()->user_email ) ); ?></a>
 				<?php endif; ?>
@@ -330,6 +333,115 @@ function spl_save_product_texts( $posted ) {
 	}
 }
 
+/**
+ * Buyer email tab: one block per product with its own template, and a picker to add one. A product
+ * without a block gets the default template above.
+ */
+function spl_render_buyer_templates() {
+	$with    = array();
+	$without = array();
+	foreach ( spl_placement_products() as $p ) {
+		if ( spl_product_buyer_template( $p->ID ) ) {
+			$with[] = $p;
+		} else {
+			$without[] = $p;
+		}
+	}
+	$tokens = spl_email_types()['buyer']['tokens'];
+	echo '<h2>' . esc_html__( 'Product templates', SPL_TD ) . '</h2>';
+	echo '<p class="description spl-intro">' . esc_html__( 'Every product uses the default template above. A product added here gets its own template instead, and the default is not sent for it. Empty fields use the default. If one order holds several products with their own template, the first one in the order is used.', SPL_TD ) . '</p>';
+
+	foreach ( $with as $p ) {
+		$tpl  = spl_product_buyer_template( $p->ID );
+		$id   = (int) $p->ID;
+		$name = 'spl_buyer_tpl[' . $id . ']';
+		$test = wp_nonce_url( add_query_arg( array( 'action' => 'spl_test_email', 'type' => 'buyer', 'product' => $id, 'back' => rawurlencode( spl_current_admin_url() ) ), admin_url( 'admin-post.php' ) ), 'spl_test_email' );
+		echo '<div class="spl-buyer-tpl" id="spl-buyer-tpl-' . $id . '" style="border:1px solid #c3c4c7;background:#fff;padding:4px 16px 12px;margin:16px 0">';
+		echo '<h3>' . esc_html( $p->post_title ) . '</h3>';
+		echo '<input type="hidden" name="' . esc_attr( $name ) . '[keep]" value="1" />';
+		echo '<table class="form-table" role="presentation">';
+		echo '<tr><th scope="row"><label for="spl_buyer_tpl_subject_' . $id . '">' . esc_html__( 'Subject', SPL_TD ) . '</label></th><td>';
+		echo '<input type="text" id="spl_buyer_tpl_subject_' . $id . '" name="' . esc_attr( $name ) . '[subject]" value="' . esc_attr( $tpl['subject'] ) . '" class="large-text" />';
+		spl_render_token_list( $tokens );
+		echo '</td></tr>';
+		echo '<tr><th scope="row"><label for="spl_buyer_tpl_heading_' . $id . '">' . esc_html__( 'Heading', SPL_TD ) . '</label></th><td>';
+		echo '<input type="text" id="spl_buyer_tpl_heading_' . $id . '" name="' . esc_attr( $name ) . '[heading]" value="' . esc_attr( $tpl['heading'] ) . '" class="large-text" />';
+		echo '</td></tr>';
+		echo '<tr><th scope="row"><label for="spl_buyer_tpl_body_' . $id . '">' . esc_html__( 'Message', SPL_TD ) . '</label></th><td>';
+		wp_editor( $tpl['body'], 'spl_buyer_tpl_body_' . $id, array(
+			'textarea_name' => $name . '[body]',
+			'textarea_rows' => 12,
+			'media_buttons' => true,
+			'tinymce'       => false, // Code tab only, like the default: TinyMCE breaks [spl_button]
+			'quicktags'     => true,
+		) );
+		spl_render_token_list( $tokens );
+		echo '</td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Remove', SPL_TD ) . '</th><td>';
+		echo '<label><input type="checkbox" name="' . esc_attr( $name ) . '[remove]" value="1" /> ' . esc_html__( 'Remove this product template when saving (the product then uses the default again)', SPL_TD ) . '</label>';
+		echo '</td></tr>';
+		echo '</table>';
+		/* translators: %s: email */
+		echo '<p><a class="button" href="' . esc_url( $test ) . '">' . esc_html( sprintf( __( 'Send a test of this template to %s', SPL_TD ), wp_get_current_user()->user_email ) ) . '</a> <span class="description">' . esc_html__( 'Save first; the test uses the saved template.', SPL_TD ) . '</span></p>';
+		echo '</div>';
+	}
+
+	if ( $without ) {
+		echo '<p><label for="spl_buyer_add_product">' . esc_html__( 'Add a template for', SPL_TD ) . '</label> ';
+		echo '<select id="spl_buyer_add_product" name="spl_buyer_add_product">';
+		foreach ( $without as $p ) {
+			echo '<option value="' . (int) $p->ID . '">' . esc_html( $p->post_title ) . '</option>';
+		}
+		echo '</select> ';
+		echo '<button type="submit" class="button" name="spl_buyer_add" value="1">' . esc_html__( 'Add template', SPL_TD ) . '</button></p>';
+		echo '<p class="description">' . esc_html__( 'Saves this page and adds a template for the product, started from a copy of the default.', SPL_TD ) . '</p>';
+	}
+}
+
+function spl_render_token_list( $tokens ) {
+	echo '<p class="description spl-tokens">' . esc_html__( 'Placeholders:', SPL_TD ) . ' ';
+	foreach ( $tokens as $t ) {
+		echo '<code>' . esc_html( $t ) . '</code> ';
+	}
+	echo '</p>';
+}
+
+/**
+ * Saves the product buyer templates posted from the buyer email tab, and adds one when asked. Only
+ * placement products are written. Never touches the default template.
+ *
+ * @return int The product a template was added for, or 0.
+ */
+function spl_save_buyer_templates( $posted, $add ) {
+	$ids = array_map( 'intval', wp_list_pluck( spl_placement_products(), 'ID' ) );
+	if ( is_array( $posted ) ) {
+		foreach ( $posted as $pid => $row ) {
+			$pid = (int) $pid;
+			if ( ! in_array( $pid, $ids, true ) || ! is_array( $row ) || empty( $row['keep'] ) ) {
+				continue;
+			}
+			if ( ! empty( $row['remove'] ) ) {
+				delete_post_meta( $pid, SPL_META_BUYER_TEMPLATE );
+				continue;
+			}
+			update_post_meta( $pid, SPL_META_BUYER_TEMPLATE, wp_slash( array(
+				'subject' => sanitize_text_field( isset( $row['subject'] ) ? (string) $row['subject'] : '' ),
+				'heading' => sanitize_text_field( isset( $row['heading'] ) ? (string) $row['heading'] : '' ),
+				'body'    => wp_kses_post( isset( $row['body'] ) ? (string) $row['body'] : '' ),
+			) ) );
+		}
+	}
+	if ( $add && in_array( $add, $ids, true ) && ! spl_product_buyer_template( $add ) ) {
+		update_post_meta( $add, SPL_META_BUYER_TEMPLATE, wp_slash( array(
+			'subject' => (string) spl_opt( 'email_buyer_subject' ),
+			'heading' => (string) spl_opt( 'email_buyer_heading' ),
+			'body'    => (string) spl_opt( 'email_buyer_body' ),
+		) ) );
+		return $add;
+	}
+	return 0;
+}
+
 add_action( 'admin_post_spl_save_settings', function () {
 	if ( ! current_user_can( 'spl_settings' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', SPL_TD ) );
@@ -347,6 +459,9 @@ add_action( 'admin_post_spl_save_settings', function () {
 		if ( ! isset( $schema[ $skey ] ) ) {
 			continue;
 		}
+		if ( $reset && $skey === 'email_buyer' ) {
+			continue; // never reset the default buyer template
+		}
 		foreach ( $schema[ $skey ]['fields'] as $key => $field ) {
 			if ( $reset ) {
 				unset( $stored[ $key ] );
@@ -359,9 +474,20 @@ add_action( 'admin_post_spl_save_settings', function () {
 	if ( in_array( 'page', $sections, true ) && ! $reset ) {
 		spl_save_product_texts( isset( $_POST['spl_product'] ) ? wp_unslash( $_POST['spl_product'] ) : null ); // phpcs:ignore -- sanitised per product
 	}
+	$added = 0;
+	if ( in_array( 'email_buyer', $sections, true ) && ! $reset ) {
+		$added = spl_save_buyer_templates(
+			isset( $_POST['spl_buyer_tpl'] ) ? wp_unslash( $_POST['spl_buyer_tpl'] ) : null, // phpcs:ignore -- sanitised per field
+			! empty( $_POST['spl_buyer_add'] ) && isset( $_POST['spl_buyer_add_product'] ) ? absint( $_POST['spl_buyer_add_product'] ) : 0
+		);
+	}
 
 	$back = isset( $_POST['back'] ) ? esc_url_raw( wp_unslash( $_POST['back'] ) ) : admin_url( 'admin.php?page=spl-settings' );
-	spl_redirect_with_notice( remove_query_arg( array( 'spl_msg', 'spl_type' ), $back ), $reset ? __( 'Defaults restored.', SPL_TD ) : __( 'Settings saved.', SPL_TD ) );
+	$back = remove_query_arg( array( 'spl_msg', 'spl_type' ), $back );
+	if ( $added ) {
+		spl_redirect_with_notice( $back . '#spl-buyer-tpl-' . $added, __( 'Settings saved. The product template was added below; edit it and save.', SPL_TD ) );
+	}
+	spl_redirect_with_notice( $back, $reset ? __( 'Defaults restored.', SPL_TD ) : __( 'Settings saved.', SPL_TD ) );
 } );
 
 add_action( 'admin_post_spl_test_email', function () {
@@ -406,7 +532,19 @@ add_action( 'admin_post_spl_test_email', function () {
 	if ( empty( $tokens['{certificate}'] ) ) {
 		$tokens['{certificate}'] = spl_cert_email_html( spl_cert_sample_placement() );
 	}
-	$ok = spl_send_email( $type, $to, $tokens, array(), array(), true );
+	// Test of a product's own buyer template (from its block under the default).
+	$override = array();
+	$product  = isset( $_GET['product'] ) ? absint( $_GET['product'] ) : 0;
+	if ( $type === 'buyer' && $product ) {
+		$tpl = spl_product_buyer_template( $product );
+		if ( ! $tpl ) {
+			spl_redirect_with_notice( $back, __( 'This product has no template of its own.', SPL_TD ), 'error' );
+		}
+		$override = array_filter( $tpl, function ( $v ) {
+			return trim( $v ) !== '';
+		} );
+	}
+	$ok = spl_send_email( $type, $to, $tokens, array(), $override, true );
 	/* translators: %s: email */
 	spl_redirect_with_notice( $back, $ok ? sprintf( __( 'Test sent to %s.', SPL_TD ), $to ) : __( 'The email could not be sent.', SPL_TD ), $ok ? 'success' : 'error' );
 } );
