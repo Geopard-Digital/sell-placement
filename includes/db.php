@@ -235,7 +235,12 @@ function spl_insert_placement( $data ) {
 function spl_update_placement( $id, $data ) {
 	global $wpdb;
 	$data['updated_at'] = spl_now();
-	return false !== $wpdb->update( spl_table(), $data, array( 'id' => (int) $id ) );
+	$ok                 = false !== $wpdb->update( spl_table(), $data, array( 'id' => (int) $id ) );
+	// Status, consent or image may have changed: the public wall list is rewritten at the end of the request.
+	if ( $ok && function_exists( 'spl_wall_list_changed' ) ) {
+		spl_wall_list_changed();
+	}
+	return $ok;
 }
 
 /**

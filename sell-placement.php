@@ -63,6 +63,7 @@ require_once SPL_DIR . 'includes/orders.php';
 require_once SPL_DIR . 'includes/storage.php';
 require_once SPL_DIR . 'includes/images.php';
 require_once SPL_DIR . 'includes/wall.php';
+require_once SPL_DIR . 'includes/wall-list.php';
 require_once SPL_DIR . 'includes/upload-page.php';
 require_once SPL_DIR . 'includes/emails.php';
 require_once SPL_DIR . 'includes/email-log.php';
@@ -96,6 +97,7 @@ register_activation_hook( __FILE__, function () {
 
 register_deactivation_hook( __FILE__, function () {
 	wp_clear_scheduled_hook( 'spl_email_log_cleanup' );
+	wp_clear_scheduled_hook( 'spl_wall_list_cron' );
 	flush_rewrite_rules();
 } );
 

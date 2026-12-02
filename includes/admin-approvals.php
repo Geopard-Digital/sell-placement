@@ -96,6 +96,7 @@ function spl_delete_placement( $p ) {
 	}
 	$wpdb->delete( spl_log_table(), array( 'placement_id' => (int) $p->id ), array( '%d' ) );
 	$wpdb->delete( spl_table(), array( 'id' => (int) $p->id ), array( '%d' ) );
+	spl_wall_list_changed();
 	return true;
 }
 

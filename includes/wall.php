@@ -139,8 +139,17 @@ function spl_wall_products() {
 /**
  * Public address of a wall image at the given size: the tiles use 'large', the lightbox 'full'. No holder
  * signature is added, so the address is the same for everyone and works only while the image is on the wall.
+ *
+ * The address is wall-image.php, which serves the file from the wall list without WordPress or the database
+ * (see wall-list.php). Only where that file cannot find the list does the wall use ?spl_image=.
  */
 function spl_wall_image_src( $att_id, $size = 'large' ) {
+	if ( spl_wall_list_reachable() ) {
+		return add_query_arg( array(
+			'i' => (int) $att_id,
+			'f' => spl_image_file_for_size( $att_id, $size ),
+		), SPL_URL . 'wall-image.php' );
+	}
 	return add_query_arg( array(
 		'spl_image' => (int) $att_id,
 		'f'         => spl_image_file_for_size( $att_id, $size ),
@@ -179,6 +188,8 @@ add_shortcode( 'spl_wall', 'spl_wall_shortcode' );
 
 function spl_wall_shortcode( $atts ) {
 	static $script_done = false;
+
+	spl_wall_list_ensure();
 
 	$atts = shortcode_atts( array(
 		'product'  => '',
